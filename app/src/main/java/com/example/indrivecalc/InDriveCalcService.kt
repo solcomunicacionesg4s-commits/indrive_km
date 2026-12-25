@@ -376,6 +376,9 @@ internal object TripTextParser {
     private val distancePattern = Regex(
         """(?i)(?<![\p{L}\d])(\d+(?:[.,]\d+)?)\s*(km|kil[oó]metros?|m|metros?)(?![\p{L}])"""
     )
+    private val meterPattern = Regex(
+        """(?i)(?<![\p{L}\d])(\d+(?:[.,]\d+)?)\s*(m|metros?)(?![\p{L}])"""
+    )
     private val timedLegPattern = Regex(
         """(?i)(\d+)\s*min(?:utos?)?\s*[,;:\-]?\s*(\d+(?:[.,]\d+)?)\s*(km|kil[oó]metros?|m|metros?)(?![\p{L}])"""
     )
@@ -392,8 +395,13 @@ internal object TripTextParser {
                 ?: return@mapNotNull null
             TimedLeg(match.groupValues[1], distance)
         }.distinct().toList()
+
+        val meterDistances = meterPattern.findAll(text).mapNotNull { match ->
+            toKilometers(match.groupValues[1], match.groupValues[2])
+        }.distinct().toList()
+
         val distances: List<Double> = if (timedLegs.isNotEmpty()) {
-            timedLegs.map { it.distanceKm }
+            timedLegs.map { it.distanceKm } + meterDistances
         } else {
             distancePattern.findAll(text).mapNotNull { match ->
                 toKilometers(match.groupValues[1], match.groupValues[2])

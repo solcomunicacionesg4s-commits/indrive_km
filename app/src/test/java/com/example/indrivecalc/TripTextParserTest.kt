@@ -33,4 +33,15 @@ class TripTextParserTest {
         assertNotNull(trip)
         assertEquals(3.6, trip!!.totalKm, 0.0001)
     }
+
+    @Test
+    fun sumsRouteAndPickupMetersForNewOfferLayout() {
+        val trip = TripTextParser.parse(
+            "22 min 9.2 km ~491 metro A Calle 6b 28-41 COL\$17.000"
+        )
+
+        assertNotNull(trip)
+        assertEquals(17_000.0, trip!!.priceCop, 0.0)
+        assertEquals(9.691, trip.totalKm, 0.0001)
+    }
 }
