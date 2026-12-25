@@ -10,6 +10,8 @@
     <string name="accessibility_service_name">InDriveCalc - lectura de pantalla</string>
     <string name="accessibility_service_description">Lee el texto accesible visible cuando tocas la cápsula flotante. No realiza acciones ni clics.</string>
     <string name="overlay_unavailable">No se pudo mostrar la cápsula flotante.</string>
+    <string name="overlay_dismiss_target">Suelta aquí para cerrar</string>
+    <string name="overlay_dismissed">Cápsula flotante cerrada</string>
     <string name="no_screen_text">No hay texto accesible en la pantalla activa.</string>
     <string name="no_price_or_distance">No se encontró un precio y una distancia válidos.</string>
     <string name="overlay_default_text">$/km</string>

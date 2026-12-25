@@ -78,6 +78,13 @@ class MainActivity : Activity() {
         }
     }
 
+    override fun onDestroy() {
+        if (isFinishing) {
+            sendBroadcast(Intent(InDriveCalcService.ACTION_DISMISS_OVERLAY).setPackage(packageName))
+        }
+        super.onDestroy()
+    }
+
     private fun updatePermissionStatus() {
         setStatus(overlayStatus, Settings.canDrawOverlays(this))
         setStatus(accessibilityStatus, isAccessibilityServiceEnabled())

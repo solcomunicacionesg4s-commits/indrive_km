@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.provider.Settings
@@ -29,11 +30,15 @@ import kotlin.math.abs
 class InDriveCalcService : AccessibilityService() {
     private var windowManager: WindowManager? = null
     private var floatingButton: TextView? = null
+    private var dismissTarget: TextView? = null
     private var receiverRegistered = false
 
     private val refreshReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            refreshOverlay()
+            when (intent?.action) {
+                ACTION_DISMISS_OVERLAY -> removeOverlay()
+                else -> refreshOverlay()
+            }
         }
     }
 
@@ -58,7 +63,10 @@ class InDriveCalcService : AccessibilityService() {
 
     private fun registerRefreshReceiver() {
         if (receiverRegistered) return
-        val filter = IntentFilter(ACTION_REFRESH_OVERLAY)
+        val filter = IntentFilter().apply {
+            addAction(ACTION_REFRESH_OVERLAY)
+            addAction(ACTION_DISMISS_OVERLAY)
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(refreshReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
         } else {
@@ -147,6 +155,7 @@ class InDriveCalcService : AccessibilityService() {
                     val deltaY = (event.rawY - state.startRawY).toInt()
                     if (state.dragging || abs(deltaX) > state.touchSlop || abs(deltaY) > state.touchSlop) {
                         state.dragging = true
+                        showDismissTarget(manager)
                         params.x = (state.startX + deltaX).coerceIn(
                             0,
                             (resources.displayMetrics.widthPixels - button.width).coerceAtLeast(0)
@@ -169,12 +178,21 @@ class InDriveCalcService : AccessibilityService() {
             MotionEvent.ACTION_UP -> {
                 val state = button.getTag(R.id.touch_state) as? TouchState
                 button.setTag(R.id.touch_state, null)
-                if (state?.dragging != true) button.performClick()
+                val shouldDismiss = state?.dragging == true &&
+                    isOverDismissTarget(event.rawX, event.rawY)
+                removeDismissTarget()
+                if (shouldDismiss) {
+                    removeOverlay()
+                    Toast.makeText(this, R.string.overlay_dismissed, Toast.LENGTH_SHORT).show()
+                } else if (state?.dragging != true) {
+                    button.performClick()
+                }
                 true
             }
 
             MotionEvent.ACTION_CANCEL -> {
                 button.setTag(R.id.touch_state, null)
+                removeDismissTarget()
                 true
             }
 
@@ -214,7 +232,7 @@ class InDriveCalcService : AccessibilityService() {
     }
 
     private fun appendNodeText(node: AccessibilityNodeInfo, output: StringBuilder) {
-        if (node.isVisibleToUser) {
+        if (isVisibleOnScreen(node)) {
             node.text?.toString()?.takeIf { it.isNotBlank() }?.let {
                 output.append(it).append(' ')
             }
@@ -232,12 +250,25 @@ class InDriveCalcService : AccessibilityService() {
         }
     }
 
+    private fun isVisibleOnScreen(node: AccessibilityNodeInfo): Boolean {
+        if (node.isVisibleToUser) return true
+        val bounds = Rect()
+        node.getBoundsInScreen(bounds)
+        return bounds.intersects(
+            0,
+            0,
+            resources.displayMetrics.widthPixels,
+            resources.displayMetrics.heightPixels
+        )
+    }
+
     private fun showError(message: String) {
         floatingButton?.text = getString(R.string.overlay_default_text)
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
     }
 
     private fun removeOverlay() {
+        removeDismissTarget()
         val button = floatingButton ?: return
         try {
             windowManager?.removeView(button)
@@ -246,6 +277,67 @@ class InDriveCalcService : AccessibilityService() {
         }
         floatingButton = null
         windowManager = null
+    }
+
+    private fun showDismissTarget(manager: WindowManager) {
+        if (dismissTarget != null) return
+        val target = TextView(this).apply {
+            text = getString(R.string.overlay_dismiss_target)
+            textSize = 14f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setPadding(dp(20), dp(12), dp(20), dp(12))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(28).toFloat()
+                setColor(0xEEB3261E.toInt())
+            }
+        }
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            } else {
+                @Suppress("DEPRECATION")
+                WindowManager.LayoutParams.TYPE_PHONE
+            },
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            y = dp(48)
+        }
+        try {
+            manager.addView(target, params)
+            dismissTarget = target
+        } catch (exception: WindowManager.BadTokenException) {
+            Log.w(TAG, "Could not show the overlay dismissal target", exception)
+        } catch (exception: SecurityException) {
+            Log.w(TAG, "Could not show the overlay dismissal target", exception)
+        }
+    }
+
+    private fun isOverDismissTarget(rawX: Float, rawY: Float): Boolean {
+        val target = dismissTarget ?: return false
+        val location = IntArray(2)
+        target.getLocationOnScreen(location)
+        return rawX >= location[0] &&
+            rawX <= location[0] + target.width &&
+            rawY >= location[1] &&
+            rawY <= location[1] + target.height
+    }
+
+    private fun removeDismissTarget() {
+        val target = dismissTarget ?: return
+        try {
+            windowManager?.removeView(target)
+        } catch (exception: IllegalArgumentException) {
+            Log.w(TAG, "Dismissal target window was already removed", exception)
+        }
+        dismissTarget = null
     }
 
     private fun formatCop(value: Double): String {
@@ -275,13 +367,17 @@ class InDriveCalcService : AccessibilityService() {
 
     companion object {
         const val ACTION_REFRESH_OVERLAY = "com.example.indrivecalc.REFRESH_OVERLAY"
+        const val ACTION_DISMISS_OVERLAY = "com.example.indrivecalc.DISMISS_OVERLAY"
         private const val TAG = "InDriveCalcService"
     }
 }
 
-private object TripTextParser {
+internal object TripTextParser {
     private val distancePattern = Regex(
         """(?i)(?<![\p{L}\d])(\d+(?:[.,]\d+)?)\s*(km|kil[oó]metros?|m|metros?)(?![\p{L}])"""
+    )
+    private val timedLegPattern = Regex(
+        """(?i)(\d+)\s*min(?:utos?)?\s*[,;:\-]?\s*(\d+(?:[.,]\d+)?)\s*(km|kil[oó]metros?|m|metros?)(?![\p{L}])"""
     )
     private val currencyPricePattern = Regex(
         """(?i)(?:COP\s*|\$\s*)(\d{1,3}(?:[.,]\d{3})+|\d+)(?![\d.,])"""
@@ -291,17 +387,33 @@ private object TripTextParser {
     )
 
     fun parse(text: String): ParsedTrip? {
-        val distances = distancePattern.findAll(text).mapNotNull { match ->
-            val amount = match.groupValues[1].replace(',', '.').toDoubleOrNull() ?: return@mapNotNull null
-            val unit = match.groupValues[2].lowercase(Locale.ROOT)
-            if (unit.startsWith("m")) amount / 1000.0 else amount
-        }.toList()
+        val timedLegs = timedLegPattern.findAll(text).mapNotNull { match ->
+            val distance = toKilometers(match.groupValues[2], match.groupValues[3])
+                ?: return@mapNotNull null
+            TimedLeg(match.groupValues[1], distance)
+        }.distinct()
+        val distances = if (timedLegs.isNotEmpty()) {
+            timedLegs.map { it.distanceKm }
+        } else {
+            distancePattern.findAll(text).mapNotNull { match ->
+                toKilometers(match.groupValues[1], match.groupValues[2])
+            }.distinct()
+        }
         val totalKm = distances.sum()
         if (totalKm <= 0.0) return null
 
         val price = findPrice(text) ?: return null
         if (price <= 0L) return null
         return ParsedTrip(price.toDouble(), totalKm)
+    }
+
+    private fun toKilometers(amountText: String, unitText: String): Double? {
+        val amount = amountText.replace(',', '.').toDoubleOrNull() ?: return null
+        return if (unitText.lowercase(Locale.ROOT).startsWith("m")) {
+            amount / 1000.0
+        } else {
+            amount
+        }
     }
 
     private fun findPrice(text: String): Long? {
@@ -311,6 +423,8 @@ private object TripTextParser {
             ?: return null
         return amount.filter { it.isDigit() }.toLongOrNull()
     }
+
+    private data class TimedLeg(val durationMinutes: String, val distanceKm: Double)
 }
 
-private data class ParsedTrip(val priceCop: Double, val totalKm: Double)
+internal data class ParsedTrip(val priceCop: Double, val totalKm: Double)
