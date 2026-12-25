@@ -1,0 +1,11 @@
+<resources>
+    <style name="Theme.InDriveCalc" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">#00E676</item>
+        <item name="colorOnPrimary">#001B0C</item>
+        <item name="colorSecondary">#00E676</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:statusBarColor">#111111</item>
+        <item name="android:navigationBarColor">#111111</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

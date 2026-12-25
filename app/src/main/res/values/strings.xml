@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name">InDriveCalc</string>
+    <string name="main_title">Calculadora para inDrive</string>
+    <string name="main_description">Activa los permisos para mostrar la cápsula flotante y calcular el valor por kilómetro leyendo el texto visible de la pantalla.</string>
+    <string name="overlay_button">Permiso para mostrar sobre otras aplicaciones</string>
+    <string name="accessibility_button">Permiso de Servicio de accesibilidad</string>
+    <string name="permission_active">Activo</string>
+    <string name="permission_pending">Pendiente</string>
+    <string name="overlay_required">Concede el permiso para mostrar sobre otras aplicaciones y vuelve a esta app.</string>
+    <string name="accessibility_service_name">InDriveCalc - lectura de pantalla</string>
+    <string name="accessibility_service_description">Lee el texto accesible visible cuando tocas la cápsula flotante. No realiza acciones ni clics.</string>
+    <string name="overlay_unavailable">No se pudo mostrar la cápsula flotante.</string>
+    <string name="no_screen_text">No hay texto accesible en la pantalla activa.</string>
+    <string name="no_price_or_distance">No se encontró un precio y una distancia válidos.</string>
+    <string name="overlay_default_text">$/km</string>
+</resources>
