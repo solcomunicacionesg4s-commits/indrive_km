@@ -391,13 +391,13 @@ internal object TripTextParser {
             val distance = toKilometers(match.groupValues[2], match.groupValues[3])
                 ?: return@mapNotNull null
             TimedLeg(match.groupValues[1], distance)
-        }.distinct()
-        val distances = if (timedLegs.isNotEmpty()) {
+        }.distinct().toList()
+        val distances: List<Double> = if (timedLegs.isNotEmpty()) {
             timedLegs.map { it.distanceKm }
         } else {
             distancePattern.findAll(text).mapNotNull { match ->
                 toKilometers(match.groupValues[1], match.groupValues[2])
-            }.distinct()
+            }.distinct().toList()
         }
         val totalKm = distances.sum()
         if (totalKm <= 0.0) return null
